@@ -1,36 +1,36 @@
 #ifndef segment_h
 #define segment_h
 
+#define u8 uint8_t
+#define u16 uint16_t
+#define u32 uint32_t
+#define u64 uint64_t
+
 #include <cstdint>
 
 struct Segment
 {
-    uint16_t sourcePort : 16;
-    uint16_t destPort;
-    // todo continue
+        u16 srcPort: 16;
+        u16 dstPort: 16;
+        u32 seqNum: 32;
+        u32 ackNum: 32;
+        u8 dataOffset: 4;
+        u8 resrv: 4;
+        
+        struct 
+        {
+                u8 CWR: 1; u8 ECE: 1;
+                u8 URG: 1; u8 ACK: 1;
+                u8 PSH: 1; u8 RST: 1;
+                u8 SYN: 1; u8 FIN: 1;   
+        } flags;
 
-    struct
-    {
-        unsigned int data_offset : 4;
-        unsigned int reserved : 4;
-    };
+        u16 window: 16;
+        u16 checksum: 16;
+        u16 urgPtr: 16;
+        u8 payload[1460];
 
-    struct
-    {
-        unsigned int cwr : 1;
-        // todo continue ...
-    } flags;
-
-    uint16_t window;
-    // todo continue
-    uint8_t *payload;
 } __attribute__((packed));
-
-const uint8_t FIN_FLAG = 1;
-const uint8_t SYN_FLAG = 2;
-const uint8_t ACK_FLAG = 16;
-const uint8_t SYN_ACK_FLAG = SYN_FLAG | ACK_FLAG;
-const uint8_t FIN_ACK_FLAG = FIN_FLAG | ACK_FLAG;
 
 /**
  * Generate Segment that contain SYN packet
@@ -40,12 +40,12 @@ Segment syn(uint32_t seqNum);
 /**
  * Generate Segment that contain ACK packet
  */
-Segment ack(uint32_t seqNum, uint32_t ackNum);
+Segment synAck(uint32_t seqNum, uint32_t ackNum);
 
 /**
  * Generate Segment that contain SYN-ACK packet
  */
-Segment synAck(uint32_t seqNum);
+Segment ack(uint32_t seqNum);
 
 /**
  * Generate Segment that contain FIN packet
@@ -58,16 +58,16 @@ Segment fin();
 Segment finAck();
 
 // update return type as needed
-uint8_t *calculateChecksum(Segment segment);
+u16 calculateChecksum(Segment* segPtr);
 
 /**
  * Return a new segment with a calcuated checksum fields
  */
-Segment updateChecksum(Segment segment);
+void updateChecksum(Segment* segPtr);
 
 /**
  * Check if a TCP Segment has a valid checksum
  */
-bool isValidChecksum(Segment segment);
+bool isValidChecksum(Segment* segPtr);
 
 #endif

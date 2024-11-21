@@ -1,5 +1,14 @@
 {
     "files.associations": {
-        "cstdint": "cpp"
+        "cstdint": "cpp",
+        "atomic": "c",
+        "*.tcc": "c",
+        "fstream": "c",
+        "ostream": "c",
+        "sstream": "c",
+        "*.inc": "c",
+        "filesystem": "cpp",
+        "thread": "cpp",
+        "string": "cpp"
     }
 }
