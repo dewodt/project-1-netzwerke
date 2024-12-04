@@ -10,44 +10,37 @@
 #include <unistd.h>
 #include "socket.hpp"
 
-/**
- * Abstract class.
- *
- * This is the base class for Server and Client class.
- */
-
-// Base Node class
-class Node
-{
+class Node {
 protected:
     std::string host;
     int port;
     int sock_fd;
     TCPSocket* sock;
-    void initializeSocket()
-    {
+    
+    void initializeSocket() {
         try {
             sock = new TCPSocket();
-        } catch (exception e) {
-            cerr << "Error createing TCP socket\n";
+            sock->setPort(port);
+        } catch (const std::exception& e) {
+            std::cerr << "Error creating TCP socket\n";
+            throw;
         }
     }
 
 public:
-    Node(const std::string &host, int port) : host(host), port(port)
-    {
+    Node(const std::string &host, int port) : host(host), port(port), sock_fd(-1), sock(nullptr) {
         initializeSocket();
-        this->sock->setPort(port);
     }
 
-    virtual ~Node()
-    {
-        close(sock_fd);
+    virtual ~Node() {
+        if (sock) {
+            delete sock;
+        }
+        if (sock_fd >= 0) {
+            close(sock_fd);
+        }
     }
 
-    virtual void handshake() = 0;
-    virtual void transfer() = 0;
-    virtual void close_connection() = 0;
     virtual void run() = 0;
 };
 
