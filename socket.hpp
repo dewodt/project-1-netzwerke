@@ -7,7 +7,6 @@
 #include "segment.hpp"
 #include "segment_handler.hpp"
 
-
 using namespace std;
 
 // for references
@@ -47,14 +46,17 @@ private:
     TCPStatusEnum status;
 
 public:
-    void setPort(int p) {
+    void setPort(int p)
+    {
         this->port = p;
     }
     TCPSocket();
     uint32_t generateSeqNum();
     void listen();
     void send(string ip, int32_t port, void *dataStream, uint32_t dataSize);
+    void sendTemp(string ip, int32_t port, void *dataStream, uint32_t dataSize);
     int32_t recv(void *buffer, uint32_t length);
+    int32_t recvTemp(void *buffer, uint32_t length);
     void close();
 };
 
