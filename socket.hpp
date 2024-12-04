@@ -47,6 +47,9 @@ private:
     TCPStatusEnum status;
 
 public:
+    void setPort(int p) {
+        this->port = p;
+    }
     TCPSocket();
     uint32_t generateSeqNum();
     void listen();

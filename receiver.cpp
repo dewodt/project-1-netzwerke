@@ -49,7 +49,9 @@ void Receiver::close_connection()
 
 void Receiver::run()
 {
-  handshake();
-  transfer();
-  close_connection();
+  string buf = "Hello!";
+  this->sock->send("127.0.0.1", 6969, &buf, buf.length());
+  // handshake();
+  // transfer();
+  // close_connection();
 }

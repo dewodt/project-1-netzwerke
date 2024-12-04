@@ -70,7 +70,8 @@ void Sender::close_connection()
 
 void Sender::run()
 {
-    handshake();
-    transfer();
-    close_connection();
+    this->sock->listen();
+    // handshake();
+    // transfer();
+    // close_connection();
 }

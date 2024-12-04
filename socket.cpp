@@ -11,11 +11,14 @@
 #include <chrono>
 #include <sys/time.h>
 #include <errno.h>
+#include <string>
 
-const int HANDSHAKE_TIMEOUT_SEC = 10;  // Timeout (seconds)
-const int MAX_RETRIES = 3;             // Maximum number of retries
+const int HANDSHAKE_TIMEOUT_SEC = 2000000;  // Timeout (seconds)
+const int MAX_RETRIES = 10;             // Maximum number of retries
 
-TCPSocket::TCPSocket() : socket(-1), port(0), segmentHandler(nullptr), status(LISTEN) {}
+TCPSocket::TCPSocket() : port(0), segmentHandler(nullptr), status(LISTEN) {
+    socket = ::socket(AF_INET, SOCK_DGRAM, 0);
+}
 
 void setSocketTimeout(int sockfd, int seconds) {
     struct timeval tv;
@@ -29,19 +32,19 @@ void setSocketTimeout(int sockfd, int seconds) {
 
 // TODO: implement broadcast address seeking for receiver mode
 void TCPSocket::listen() {
-    socket = ::socket(AF_INET, SOCK_DGRAM, 0);
+    
+    // WAIT FOR SYN
+    // recvfrom(syn)
     if (socket < 0) {
         throw std::runtime_error("Socket creation failed");
     }
-
     setSocketTimeout(socket, HANDSHAKE_TIMEOUT_SEC);
     
     struct sockaddr_in serverAddr;
     std::memset(&serverAddr, 0, sizeof(serverAddr));
     serverAddr.sin_family = AF_INET;
     serverAddr.sin_port = htons(port);
-
-    if (inet_pton(AF_INET, ip.c_str(), &serverAddr.sin_addr) <= 0) {
+    if (inet_pton(AF_INET, "127.0.0.1", &serverAddr.sin_addr) <= 0) {
         ::close(socket);
         throw std::runtime_error("Invalid IP address");
     }
@@ -49,21 +52,87 @@ void TCPSocket::listen() {
         ::close(socket);
         throw std::runtime_error("Failed to bind socket");
     }
-
     status = LISTEN;
     std::cout << "[i] Listening to the broadcast port for clients." << std::endl;
+
+
+    Segment synSegment;
+    socklen_t addrLen = sizeof(serverAddr);
+    cout << "OOooy\n";
+    ssize_t received = recvfrom(socket, &synSegment, sizeof(Segment), 0,
+                                (struct sockaddr*) &serverAddr, &addrLen);
+
+    cout << "Server: Saampe Maz!\n";
+    cout << "Server: Received message: " << synSegment.flags.SYN << '\n';
+    // int t = 0;
+    // SEND SYN_ACK
+    // sendto(synack)
+
+    // WAIT FOR ACK
+    // recvfrom(ack)
+
+    // SEND DATA
+    // sendto(DATA)
+
+
+
 }
 
 
 void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t dataSize) {
+    
+    // socket = ::socket(AF_INET, SOCK_DGRAM, 0);
     if (socket < 0) {
         throw std::runtime_error("Socket not initialized");
     }
-
     struct sockaddr_in destAddr;
     std::memset(&destAddr, 0, sizeof(destAddr));
     destAddr.sin_family = AF_INET;
     destAddr.sin_port = htons(destPort);
+    
+    if (inet_pton(AF_INET, destIP.c_str(), &destAddr.sin_addr) <= 0) {
+        throw std::runtime_error("Invalid destination address");
+    }
+
+    // Send SYN
+    status = SYN_SENT;
+    uint32_t seqNum = generateSeqNum();
+    
+    Segment synSegment = syn(seqNum);
+    // std::cout << "[i] [Handshake] [S=" << seqNum << "] Sending SYN request to "
+                // << destIP << ":" << destPort << " (Attempt " << retries + 1 << ")" << std::endl;
+    
+    
+    if (sendto(socket, &synSegment, sizeof(Segment), 0,
+                (struct sockaddr*)&destAddr, sizeof(destAddr)) < 0) {
+        throw std::runtime_error("Failed to send SYN");
+    }
+
+    cout << "Client: SYN SENT!!!\n";
+    exit(0);
+    // WAIT FOR SYNACK
+    // recvfrom() -> synack
+
+    // SEND ACK
+    // sendto(ack)
+
+    // WAIT FOR DATA
+    // recv
+    
+    // socket = ::socket(AF_INET, SOCK_DGRAM, 0);
+    if (socket < 0) {
+        throw std::runtime_error("Socket not initialized");
+    }
+    setSocketTimeout(socket, HANDSHAKE_TIMEOUT_SEC);
+
+
+
+    // sockaddr_in destAddr;
+    std::memset(&destAddr, 0, sizeof(destAddr));
+    destAddr.sin_family = AF_INET;
+    destAddr.sin_port = htons(destPort);
+
+    
     
     if (inet_pton(AF_INET, destIP.c_str(), &destAddr.sin_addr) <= 0) {
         throw std::runtime_error("Invalid destination address");
@@ -124,7 +193,7 @@ void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t
                 throw std::runtime_error("Handshake failed after maximum retries");
             }
             
-            sleep(1);
+            sleep(HANDSHAKE_TIMEOUT_SEC);
         }
     }
 
