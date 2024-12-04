@@ -58,7 +58,6 @@ void TCPSocket::listen() {
 
     Segment synSegment;
     socklen_t addrLen = sizeof(serverAddr);
-    cout << "OOooy\n";
     ssize_t received = recvfrom(socket, &synSegment, sizeof(Segment), 0,
                                 (struct sockaddr*) &serverAddr, &addrLen);
 

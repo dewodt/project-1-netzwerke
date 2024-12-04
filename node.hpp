@@ -37,6 +37,7 @@ public:
     Node(const std::string &host, int port) : host(host), port(port)
     {
         initializeSocket();
+        this->sock->setPort(port);
     }
 
     virtual ~Node()
