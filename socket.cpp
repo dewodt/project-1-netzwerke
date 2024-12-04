@@ -301,7 +301,7 @@ void TCPSocket::close() {
 }
 
 
-uint32_t generateSeqNum() {
+uint32_t TCPSocket::generateSeqNum() {
     std::random_device rd;
     std::mt19937 gen(rd());
     auto timeNow = std::chrono::high_resolution_clock::now();

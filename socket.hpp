@@ -47,6 +47,8 @@ private:
     TCPStatusEnum status;
 
 public:
+    TCPSocket();
+    uint32_t generateSeqNum();
     void listen();
     void send(string ip, int32_t port, void *dataStream, uint32_t dataSize);
     int32_t recv(void *buffer, uint32_t length);

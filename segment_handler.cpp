@@ -1,5 +1,7 @@
 #include "segment_handler.hpp"
 #include <algorithm>
+#include <stdlib.h>
+#include <string.h>
 
 uint8_t SegmentHandler::getWindowSize()
 {
@@ -29,7 +31,7 @@ Segment *SegmentHandler::advanceWindow(uint8_t size)
     res->ackNum = currentAckNum;
     res->flags.ACK = 1;
     res->flags.PSH = 1;
-    res->dataLength = dataToSend;
+    res->payload[0] = dataToSend;
     memcpy(res->payload, dataStream + dataIndex, dataToSend);
     updateChecksum(res);
 

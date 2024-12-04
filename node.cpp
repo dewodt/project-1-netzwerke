@@ -2,5 +2,5 @@
 #include "node.hpp"
 using namespace std;
 int main() {
-    cout << "Hello, world!";
+    cout << "Hello, world!\n";
 }
