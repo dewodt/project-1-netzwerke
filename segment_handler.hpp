@@ -2,6 +2,12 @@
 #define segment_handler_h
 
 #include "segment.hpp"
+#include <vector>
+
+using namespace std;
+#define MAX_TRANS_UNIT 1460
+#define TCP_HEADER_LENGTH 20
+#define IP_HEADER_LENGTH 20
 
 class SegmentHandler
 {
@@ -12,7 +18,7 @@ private:
     void *dataStream;
     uint32_t dataSize;
     uint32_t dataIndex;
-    Segment *segmentBuffer; // or use std vector if you like
+    vector<Segment> segmentBuffer;
 
     void generateSegments();
 
