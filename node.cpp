@@ -1,8 +1,8 @@
 #include <iostream>
 #include <string>
 #include "node.hpp"
-#include "sender.cpp"
-#include "receiver.cpp"
+#include "sender.hpp"
+#include "receiver.hpp"
 
 // Main program entry point
 int main(int argc, char *argv[])
