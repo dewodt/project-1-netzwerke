@@ -8,6 +8,7 @@
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include "socket.hpp"
 
 /**
  * Abstract class.
@@ -22,26 +23,13 @@ protected:
     std::string host;
     int port;
     int sock_fd;
-
+    TCPSocket* sock;
     void initializeSocket()
     {
-        sock_fd = socket(AF_INET, SOCK_DGRAM, 0);
-        if (sock_fd < 0)
-        {
-            std::cerr << "Error creating socket\n";
-            exit(1);
-        }
-
-        struct sockaddr_in addr;
-        addr.sin_family = AF_INET;
-        addr.sin_port = htons(port);
-        addr.sin_addr.s_addr = inet_addr(host.c_str());
-
-        if (bind(sock_fd, (struct sockaddr *)&addr, sizeof(addr)) < 0)
-        {
-            std::cerr << "Error binding socket\n";
-            close(sock_fd);
-            exit(1);
+        try {
+            sock = new TCPSocket();
+        } catch (exception e) {
+            cerr << "Error createing TCP socket\n";
         }
     }
 

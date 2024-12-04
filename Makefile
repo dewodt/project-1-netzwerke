@@ -8,3 +8,6 @@ all:
 
 clean:
 	rm -f node
+
+
+# g++ -Wall -Wextra -O2 node.cpp segment.cpp socket.cpp segment_handler.cpp -o node
