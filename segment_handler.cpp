@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 
 SegmentHandler::SegmentHandler() {
     windowSize = 7;
@@ -37,6 +38,7 @@ void SegmentHandler::generateSegments(int srcPort, int dstPort)
     int lastDataSize = dataSize % 1460;
     int segCount = (dataSize + 1460 - 1) / 1460;
     this->segCount = segCount;
+    printf("segcount %d\n", segCount);
     this->segmentBuffer = (Segment*) malloc (sizeof(Segment) * segCount);
     for (int i = 0; i < segCount; ++i) {
 
@@ -44,7 +46,11 @@ void SegmentHandler::generateSegments(int srcPort, int dstPort)
         generateSegment(&this->segmentBuffer[i], buf, (i != segCount - 1) ? 1460 : lastDataSize, 
                         this->currentSeqNum + (i * 1460), srcPort, dstPort);
     
-        if (i == segCount - 1) this->segmentBuffer[i].flags.FIN = 1;
+        if (i == segCount - 1) 
+        {
+            this->segmentBuffer[i].flags.FIN = 1;
+            updateChecksum(&this->segmentBuffer[segCount - 1]);
+        }
     
     }
 

@@ -14,6 +14,7 @@
 #include <string>
 #include <fstream>
 #include <bits/stdc++.h>
+#include <fcntl.h>
 
 const int HANDSHAKE_TIMEOUT_SEC = 2000000; // Timeout (seconds)
 const int MAX_RETRIES = 10;                // Maximum number of retries
@@ -294,6 +295,7 @@ void TCPSocket::init_client(string destIP, int32_t destPort, void* dataStream, u
 
 void TCPSocket::send(struct sockaddr_in clientAddr, int32_t port, void *dataStream, uint32_t dataSize)
 {
+    int ackcnt=0;
     if (status != ESTABLISHED)
     {
         throw runtime_error("Connection not established");
@@ -305,7 +307,7 @@ void TCPSocket::send(struct sockaddr_in clientAddr, int32_t port, void *dataStre
     // Sliding window variables
     const uint32_t SWS = segmentHandler->getWindowSize();                               // Sending Window Size
     uint32_t LAR = this->segmentHandler->currentSeqNum;                                 // Last ACK Received
-    uint32_t LFS = this->segmentHandler->currentSeqNum + (SWS - 1) * 1460;              // Last Frame Sent
+    uint32_t LFS = LAR;              // Last Frame Sent
     uint32_t initial_seq_num = LAR;
 
     // Timer for retransmission
@@ -333,13 +335,18 @@ void TCPSocket::send(struct sockaddr_in clientAddr, int32_t port, void *dataStre
             timers[LFS] = chrono::steady_clock::now();
             acked[LFS] = false;
 
-            cout << "[Established] [Seg " << 1 + (LAR - initial_seq_num) / 1460 << "] " << nextSegment->seqNum << " sent" << endl;
+            cout << "[Established] [Seg " << 1 + (LFS - initial_seq_num) / 1460 << "] " << nextSegment->seqNum << " sent" << endl;
             LFS += 1460;
-            if (LFS - LAR >= SWS) cout << "[Established] All segments sent. Waiting for ACK...\n";
+
+            if ((LFS - LAR) / 1460 >= SWS) cout << "[Waiting] Sliding window now full. Waiting for ACK...\n";
         }
+
+        int flags = fcntl(socket, F_GETFL, 0);
+        fcntl(socket, F_SETFL, flags | O_NONBLOCK);
 
         while(1)
         {
+            // cout << "Ayam2\n";
             // Receive ACK
             Segment ackSegment;
             sockaddr_in src;
@@ -354,13 +361,12 @@ void TCPSocket::send(struct sockaddr_in clientAddr, int32_t port, void *dataStre
             if (isValidChecksum(&ackSegment) && ackSegment.flags.ACK)
             {
                 uint32_t ackNum = ackSegment.ackNum;
-
                 // Mark as acknowledged
                 cout << "[Recv] ACK " << ackNum << " received" << endl;
-                LAR = ackNum;
                 acked[(ackNum - 1)] = true;
             }
         }
+        while(acked[LAR]) LAR+=1460,ackcnt++;
 
         // Check for timeouts
         auto now = chrono::steady_clock::now();
@@ -368,9 +374,10 @@ void TCPSocket::send(struct sockaddr_in clientAddr, int32_t port, void *dataStre
         {
             if (!acked[i])
             {
+
                 auto elapsed = chrono::duration_cast<chrono::milliseconds>(now - timers[i]).count();
 
-                if (elapsed > 10000)
+                if (elapsed > 3000)
                 { // 1 second timeout
 
                     // Retransmit
@@ -385,8 +392,10 @@ void TCPSocket::send(struct sockaddr_in clientAddr, int32_t port, void *dataStre
         }
 
         // Check if all data has been sent and acknowledged
-        if (segmentHandler->advanceWindow(69) == nullptr && LAR >= LFS)
+
+        if (ackcnt >= segmentHandler->segCount && LAR >= LFS - 1460)
         {
+            assert (ackcnt == segmentHandler->segCount);
             break;
         }
     }
@@ -413,7 +422,7 @@ int32_t TCPSocket::recv(void* buffer, uint32_t length)
     map<uint32_t, Segment> receivedSegments;
     uint32_t bytesReceived = 0;
 
-    while (bytesReceived < length)
+    while (bytesReceived < length && !receivedSegments[LFR - 1460].flags.FIN)
     {
         // Receive segment
         Segment segment;
@@ -471,10 +480,9 @@ int32_t TCPSocket::recv(void* buffer, uint32_t length)
             else cout << "ACK successfully sent\n";
  
             LFR += 1460;
-            LAF = LFR + RWS;
+            LAF = LFR + (RWS - 1) * 1460;
         }
     }
-
     return bytesReceived;
 }
 

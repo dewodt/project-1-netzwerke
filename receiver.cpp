@@ -1,5 +1,6 @@
 #include <iostream>
 #include "receiver.hpp"
+#include "utils/utils.hpp"
 
 Receiver::Receiver(const std::string &host, int port) : Node(host, port), server_port(0) {
     std::cout << "[+] Node is now a receiver\n";
@@ -20,5 +21,7 @@ void Receiver::run() {
     }
 
     char* buf = (char*) malloc(1e7);
-    cout << this->sock->recv(buf, 1e7) << '\n';
+    size_t size = this->sock->recv(buf, 1e7);
+
+    binaryToFile("out/", buf, size);
 }
