@@ -21,8 +21,12 @@ int main(int argc, const char *argv[])
         return 1;
     } else if (argc == 2) {
         host = "127.0.0.1";
-        port = std::atoi(argv[1]);
-        
+        std::string port_input = argv[1];
+        for (auto c : port_input) { if ( c - '0' < 0 or c - '0' > 9 ) { 
+            std::cerr << "Error: kyaaa Onii-chan! That's not a valid port!!! >,<\n";
+            return 1;
+        }}
+        port = atoi(argv[1]);
         if (port <= 0 || port > 65535) {
             std::cerr << "Error: Port must be between 1 and 65535\n";
             return 1;
@@ -33,6 +37,12 @@ int main(int argc, const char *argv[])
             std::cerr << "Error: Invalid IP address format. Please use format: xxx.xxx.xxx.xxx\n";
             return 1;
         }
+
+        std::string port_input = argv[2];
+        for (auto c : port_input) { if ( c - '0' < 0 or c - '0' > 9 ) { 
+            std::cerr << "Error: kyaaa Onii-chan! That's not a valid port!!! >,<\n";
+            return 1;
+        }}
         
         port = std::atoi(argv[2]);
         if (port <= 0 || port > 65535) {
