@@ -32,7 +32,6 @@ void setSocketTimeout(int sockfd, int seconds)
         throw std::runtime_error("Failed to set socket timeout");
     }
 }
-
 void TCPSocket::listen() {
     if (socket < 0) {
         throw std::runtime_error("Socket creation failed");
@@ -136,13 +135,8 @@ void TCPSocket::listen() {
 }
 
 void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t dataSize) {
-      if (socket < 0) {
+    if (socket < 0) {
         throw std::runtime_error("Socket not initialized");
-    }
-    
-    int broadcastEnable = 1;
-    if (setsockopt(socket, SOL_SOCKET, SO_BROADCAST, &broadcastEnable, sizeof(broadcastEnable)) < 0) {
-        throw std::runtime_error("Failed to enable broadcast");
     }
     
     struct sockaddr_in destAddr;
@@ -150,15 +144,10 @@ void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t
     destAddr.sin_family = AF_INET;
     destAddr.sin_port = htons(destPort);
     
-    if (status == LISTEN) {
-        std::cout <<"Masuk Broadcast" << std::endl;
-        destAddr.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-    } else {
-        std::cout <<"Masuk Unicast" << std::endl;
-        if (inet_pton(AF_INET, destIP.c_str(), &destAddr.sin_addr) <= 0) {
-            throw std::runtime_error("Invalid destination address");
-        }
+    if (inet_pton(AF_INET, destIP.c_str(), &destAddr.sin_addr) <= 0) {
+        throw std::runtime_error("Invalid destination address");
     }
+
     bool handshakeComplete = false;
     int handshakeRetries = 0;
 
