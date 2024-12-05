@@ -14,14 +14,20 @@ Receiver::Receiver(const std::string &host, int port) : Node(host, port), server
 void Receiver::run() {
     try {
         if (sock) {
-            sock->init_client(host, server_port, nullptr, 0);
+            sock->init_client(server_port);
         }
     } catch (const std::runtime_error& e) {
         std::cerr << "[!] Error: " << e.what() << "\n";
     }
 
     char* buf = (char*) malloc(1e7);
-    size_t size = this->sock->recv(buf, 1e7);
+    size_t size = this->sock->recv(buf, 1e7, server_port);
 
-    binaryToFile("out/", buf, size);
+    if (buf[0]) {
+        binaryToFile("out/", buf, size);
+    } else {
+        printf("Input message received: %s\n", buf + 1);
+    } 
+
+    this->sock->close();
 }
