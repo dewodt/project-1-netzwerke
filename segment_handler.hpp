@@ -15,17 +15,21 @@ private:
     uint8_t windowSize;
     uint32_t currentSeqNum;
     uint32_t currentAckNum;
-    void *dataStream;
+    char* dataStream;
     uint32_t dataSize;
     uint32_t dataIndex;
+    int segCount;
     Segment *segmentBuffer;
 
-    void generateSegments();
+    void generateSegments(int srcPort, int dstPort);
 
 public:
-    void setDataStream(uint8_t *dataStream, uint32_t dataSize);
+    SegmentHandler();
+    void setDataStream(char* dataStream, uint32_t dataSize, int srcPort, int dstPort);
     uint8_t getWindowSize();
     Segment *advanceWindow(uint8_t size);
+    void setCurrentSeqnum(int seqNum) { this->currentSeqNum = seqNum; }
+    void setCurrentAcknum(int ackNum) { this->currentAckNum = ackNum; }
 };
 
 #endif

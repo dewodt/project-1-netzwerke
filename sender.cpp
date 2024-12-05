@@ -17,28 +17,42 @@ Sender::Sender(const std::string &host, int port) : Node(host, port)
 
     if (mode_choice == 1)
     {
+        string input;
         mode = SendMode::USER_INPUT;
         std::cout << "[?] Input mode chosen, please enter your input: ";
         std::cin.ignore();
-        std::getline(std::cin, input_data);
+        std::getline(std::cin, input);
         std::cout << "[+] User input has been successfully received.\n";
+        this->dataSize = input.length() + 20;
+        char* buf = (char*) malloc ( sizeof (char) * (input.length() + 20) );
+        buf[0] = 0;
+        memcpy(buf + 1, input.c_str(), input.length());
+        this->data = buf;        
+        cout << "[+] Buffer successfully copied.\n";
     }
     else
     {
+        int err = 0;
         string file_path;
         mode = SendMode::FILE_INPUT;
+        size_t size;
         std::cout << "[?] File mode chosen, please enter the file path: ";
-        std::cin >> file_path;
-
-        file_data = fileToBinary(file_path);
-
-        if (!file_data)
-        {
-            std::cerr << "[!] Error: Could not read file.\n";
-            throw std::runtime_error("Could not read file");
-        }
+        do {
+            std::cin >> file_path;
+            char* buf;
+            try {
+                size = fileToBinary(file_path, &buf);
+                this->data = buf;
+                err = 0;
+            } catch (std::runtime_error e) {
+                err = 1;
+                std::cout << "[?] File does not exist. Please enter a valid file path: ";
+            }
+        } while (err);
+        this->dataSize = size;
         std::cout << "[+] File has been successfully read.\n";
     }
+    
 }
 
 void Sender::run()
@@ -47,7 +61,12 @@ void Sender::run()
     {
         if (sock)
         {
-            sock->listen();
+            auto ret = this->sock->listen();
+            sockaddr_in clientAddr = ret.first;
+            int port = ret.second;
+
+            if (data == NULL) throw std::runtime_error("[X] Unknown error: data ptr is null.\n");
+            sock->sendTemp(clientAddr, port, this->data, this->dataSize);
         }
     }
     catch (const std::runtime_error &e)

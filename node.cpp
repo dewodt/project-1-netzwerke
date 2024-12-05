@@ -16,8 +16,10 @@ int main(int argc, const char *argv[])
 {
     std::string host;
     int port;
-
-    if (argc < 2)
+    if (argc == 1) {
+      cin >> host >> port;
+    }
+    else if (argc < 2)
     {
         std::cerr << "Usage: " << argv[0] << " <port> or " << argv[0] << " <host> <port>\n";
         return 1;
@@ -59,7 +61,7 @@ int main(int argc, const char *argv[])
             std::cerr << "Error: Port must be between 1 and 65535\n";
             return 1;
         }
-    }
+    }  
 
     std::cout << "[i] Node started at " << host << ":" << port << "\n";
 

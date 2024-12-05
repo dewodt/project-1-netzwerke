@@ -13,7 +13,7 @@ Receiver::Receiver(const std::string &host, int port) : Node(host, port), server
 void Receiver::run() {
     try {
         if (sock) {
-            sock->send(host, server_port, nullptr, 0);
+            sock->init_client(host, server_port, nullptr, 0);
         }
     } catch (const std::runtime_error& e) {
         std::cerr << "[!] Error: " << e.what() << "\n";

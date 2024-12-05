@@ -52,9 +52,19 @@ public:
     }
     TCPSocket();
     uint32_t generateSeqNum();
-    void listen();
+    
+    /**
+     * @return socket address of client and integer port of connected client
+     */
+    pair<struct sockaddr_in, int> listen();
+    void init_client(string ip, int32_t port, void *dataStream, uint32_t dataSize);
+
+
+
     void send(string ip, int32_t port, void *dataStream, uint32_t dataSize);
-    void sendTemp(string ip, int32_t port, void *dataStream, uint32_t dataSize);
+    void sendTemp(struct sockaddr_in clientAddr, int32_t port, void *dataStream, uint32_t dataSize);
+
+
     int32_t recv(void *buffer, uint32_t length);
     int32_t recvTemp(void *buffer, uint32_t length);
     void close();

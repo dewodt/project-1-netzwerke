@@ -77,3 +77,12 @@ void updateChecksum(Segment* segPtr)
 {
         segPtr->checksum = calculateChecksum(segPtr);
 }
+
+void generateSegment(Segment* seg, char* buf, size_t size, int seqNum, int srcPort, int dstPort)
+{
+        memset(seg, 0, sizeof(Segment));
+        seg->seqNum = seqNum;
+        seg->srcPort = srcPort;
+        seg->dstPort = dstPort;
+        memcpy(seg->payload, buf, size);
+}

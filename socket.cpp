@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <string>
 #include <fstream>
+#include <bits/stdc++.h>
 
 const int HANDSHAKE_TIMEOUT_SEC = 2000000; // Timeout (seconds)
 const int MAX_RETRIES = 10;                // Maximum number of retries
@@ -20,6 +21,7 @@ const int MAX_RETRIES = 10;                // Maximum number of retries
 TCPSocket::TCPSocket() : port(0), segmentHandler(nullptr), status(LISTEN)
 {
     socket = ::socket(AF_INET, SOCK_DGRAM, 0);
+    this->segmentHandler = new SegmentHandler();
 }
 
 void setSocketTimeout(int sockfd, int seconds)
@@ -32,7 +34,7 @@ void setSocketTimeout(int sockfd, int seconds)
         throw std::runtime_error("Failed to set socket timeout");
     }
 }
-void TCPSocket::listen() {
+pair<struct sockaddr_in, int> TCPSocket::listen() {
     if (socket < 0) {
         throw std::runtime_error("Socket creation failed");
     }
@@ -50,6 +52,7 @@ void TCPSocket::listen() {
         throw std::runtime_error("Failed to bind socket");
     }
 
+    int clientPort = -1;
     status = LISTEN;
     std::cout << "[i] Listening to the broadcast port for clients." << std::endl;
 
@@ -73,11 +76,11 @@ void TCPSocket::listen() {
                 throw std::runtime_error("Invalid SYN segment");
             }
 
-            int clientPort = synSegment.srcPort; 
+            clientPort = synSegment.srcPort; 
 
             std::cout << "[i] [Handshake] [S=" << synSegment.seqNum << "] Received SYN request from localhost:" 
                     << clientPort << std::endl;
-
+            
             // Generate and send SYN-ACK
             uint32_t serverSeq = generateSeqNum();
             Segment synAckSegment = synAck(serverSeq, synSegment.seqNum + 1);
@@ -94,6 +97,7 @@ void TCPSocket::listen() {
                     << "] Sending SYN-ACK request to localhost:" << clientPort << std::endl;
 
             status = SYN_RECEIVED;
+            this->segmentHandler->setCurrentSeqnum(synSegment.seqNum + 1);
             
             // Wait for ACK
             Segment ackSegment;
@@ -130,11 +134,13 @@ void TCPSocket::listen() {
     }
 
     if(handshakeComplete){
-        // START SEND DATA AFTER HANDSHAKE
+        /// Return the connected client port
+        assert (clientPort >= 0 and clientPort <= 65535);
+        return make_pair(clientAddr, clientPort);
     }
 }
 
-void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t dataSize) {
+void TCPSocket::init_client(string destIP, int32_t destPort, void* dataStream, uint32_t dataSize) {
     if (socket < 0) {
         throw std::runtime_error("Socket not initialized");
     }
@@ -157,7 +163,9 @@ void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t
         
         std::cout << "[i] Starting broadcast seeking for active senders on port " << destPort << std::endl;
         
-        Segment discoverySegment = syn(generateSeqNum());
+        int seqNum = generateSeqNum();
+        this->segmentHandler->setCurrentSeqnum(seqNum);
+        Segment discoverySegment = syn(seqNum);
         discoverySegment.srcPort = port;
         discoverySegment.dstPort = destPort;
         updateChecksum(&discoverySegment);
@@ -279,13 +287,9 @@ void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t
             }
         }
     }
-
-    if(handshakeComplete){
-        // START RECEIVE DATA AFTER HANDSHAKE
-    }
 }
 
-void TCPSocket::sendTemp(string ip, int32_t port, void *dataStream, uint32_t dataSize)
+void TCPSocket::sendTemp(struct sockaddr_in clientAddr, int32_t port, void *dataStream, uint32_t dataSize)
 {
     if (status != ESTABLISHED)
     {
@@ -293,7 +297,7 @@ void TCPSocket::sendTemp(string ip, int32_t port, void *dataStream, uint32_t dat
     }
 
     // Initialize the segment handler with data
-    segmentHandler->setDataStream((uint8_t *)dataStream, dataSize);
+    segmentHandler->setDataStream((char*) dataStream, dataSize, this->port, port);
 
     // Sliding window variables
     uint32_t LAR = 0;                                     // Last ACK Received
@@ -318,25 +322,15 @@ void TCPSocket::sendTemp(string ip, int32_t port, void *dataStream, uint32_t dat
             if (nextSegment == nullptr)
                 break; // No more data to send
 
-            // Set sequence number and send
-            nextSegment->seqNum = LFS;
-            nextSegment->srcPort = this->port;
-            nextSegment->dstPort = port;
-            updateChecksum(nextSegment);
-
             // Send using UDP
-            sockaddr_in dest;
-            dest.sin_family = AF_INET;
-            dest.sin_port = htons(port);
-            inet_pton(AF_INET, ip.c_str(), &dest.sin_addr);
             sendto(socket, nextSegment, sizeof(Segment), 0,
-                   (struct sockaddr *)&dest, sizeof(dest));
+                   (sockaddr*) &clientAddr, sizeof(clientAddr));
 
             // Start timer for this segment
             timers[LFS % SWS] = chrono::steady_clock::now();
             acked[LFS % SWS] = false;
 
-            cout << "[Send] Segment " << LFS << " sent" << endl;
+            cout << "[Established] [Seg " << LFS + 1 << "] " << nextSegment->seqNum << " sent" << endl;
             LFS++;
         }
 

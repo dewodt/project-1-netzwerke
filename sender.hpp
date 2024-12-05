@@ -15,8 +15,10 @@ class Sender : public Node
 {
 private:
   SendMode mode;
-  std::string input_data;
-  void *file_data;
+  char* data;
+  size_t dataSize;
+  // std::string input_data;
+  // void *file_data;
 
 public:
   Sender(const std::string &host, int port);

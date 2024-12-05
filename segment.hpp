@@ -6,6 +6,8 @@
 #define u32 uint32_t
 #define u64 uint64_t
 
+#include <stddef.h>
+#include <stdlib.h>
 #include <cstdint>
 
 struct Segment
@@ -69,5 +71,11 @@ void updateChecksum(Segment* segPtr);
  * Check if a TCP Segment has a valid checksum
  */
 bool isValidChecksum(Segment* segPtr);
+
+
+/**
+ * generate a segment from a buffer
+ */
+void generateSegment(Segment* seg, char* buf, size_t size, int seqNum, int srcPort, int dstPort);
 
 #endif
