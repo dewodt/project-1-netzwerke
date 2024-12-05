@@ -31,7 +31,6 @@ Sender::Sender(const std::string &host, int port) : Node(host, port) {
         file.close();
         std::cout << "[+] File has been successfully read.\n";
     }
-    std::cout << "[i] Listening to the broadcast port for clients.\n";
 }
 
 void Sender::run() {

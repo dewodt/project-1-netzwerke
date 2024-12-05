@@ -12,6 +12,7 @@
 #include <sys/time.h>
 #include <errno.h>
 #include <string>
+#include <fstream>
 
 const int HANDSHAKE_TIMEOUT_SEC = 2000000; // Timeout (seconds)
 const int MAX_RETRIES = 10;                // Maximum number of retries
@@ -32,7 +33,6 @@ void setSocketTimeout(int sockfd, int seconds)
     }
 }
 
-// TODO: implement broadcast address seeking for receiver mode
 void TCPSocket::listen() {
     if (socket < 0) {
         throw std::runtime_error("Socket creation failed");
@@ -263,7 +263,6 @@ void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t
 
 }
 
-// TCPSocket.cpp
 void TCPSocket::sendTemp(string ip, int32_t port, void *dataStream, uint32_t dataSize)
 {
     if (status != ESTABLISHED)
@@ -552,15 +551,21 @@ void TCPSocket::close()
     status = LISTEN;
 }
 
-uint32_t TCPSocket::generateSeqNum()
-{
-    std::random_device rd;
-    std::mt19937 gen(rd());
-    auto timeNow = std::chrono::high_resolution_clock::now();
-    auto timeSeed = timeNow.time_since_epoch().count();
-
-    gen.seed(rd() ^ static_cast<uint32_t>(timeSeed));
-    std::uniform_int_distribution<uint32_t> dis(1, UINT32_MAX);
-
-    return dis(gen);
+uint32_t TCPSocket::generateSeqNum() {
+    uint32_t random_num;
+    std::ifstream urandom("/dev/urandom", std::ios::binary);
+    
+    if (!urandom) {
+        throw std::runtime_error("Failed to open /dev/urandom");
+    }
+    
+    urandom.read(reinterpret_cast<char*>(&random_num), sizeof(random_num));
+    
+    if (urandom.fail()) {
+        urandom.close();
+        throw std::runtime_error("Failed to read from /dev/urandom");
+    }
+    
+    urandom.close();
+    return random_num;
 }
