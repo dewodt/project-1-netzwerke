@@ -1,9 +1,15 @@
-// node.cpp
 #include <iostream>
 #include <string>
+#include <arpa/inet.h>
 #include "node.hpp"
 #include "sender.hpp"
 #include "receiver.hpp"
+
+bool isValidIPAddress(const std::string& ipAddress) {
+    struct sockaddr_in sa;
+    int result = inet_pton(AF_INET, ipAddress.c_str(), &(sa.sin_addr));
+    return result == 1;
+}
 
 int main(int argc, const char *argv[])
 {
@@ -16,9 +22,23 @@ int main(int argc, const char *argv[])
     } else if (argc == 2) {
         host = "127.0.0.1";
         port = std::atoi(argv[1]);
+        
+        if (port <= 0 || port > 65535) {
+            std::cerr << "Error: Port must be between 1 and 65535\n";
+            return 1;
+        }
     } else {
         host = argv[1];
+        if (!isValidIPAddress(host)) {
+            std::cerr << "Error: Invalid IP address format. Please use format: xxx.xxx.xxx.xxx\n";
+            return 1;
+        }
+        
         port = std::atoi(argv[2]);
+        if (port <= 0 || port > 65535) {
+            std::cerr << "Error: Port must be between 1 and 65535\n";
+            return 1;
+        }
     }
 
     std::cout << "[i] Node started at " << host << ":" << port << "\n";

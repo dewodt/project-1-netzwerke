@@ -138,14 +138,75 @@ void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t
     if (socket < 0) {
         throw std::runtime_error("Socket not initialized");
     }
-    
+
+    // Enable broadcast capability
+    int broadcastEnable = 1;
+    if (setsockopt(socket, SOL_SOCKET, SO_BROADCAST, &broadcastEnable, sizeof(broadcastEnable)) < 0) {
+        throw std::runtime_error("Failed to enable broadcast");
+    }
+
     struct sockaddr_in destAddr;
     std::memset(&destAddr, 0, sizeof(destAddr));
     destAddr.sin_family = AF_INET;
     destAddr.sin_port = htons(destPort);
-    
-    if (inet_pton(AF_INET, destIP.c_str(), &destAddr.sin_addr) <= 0) {
-        throw std::runtime_error("Invalid destination address");
+
+    // ! THIS IS MUST TO IMPLEMENT
+    // Try to use broadcast 
+    if (destIP == "255.255.255.255") {
+        destAddr.sin_addr.s_addr = INADDR_BROADCAST;
+        
+        std::cout << "[i] Starting broadcast seeking for active senders on port " << destPort << std::endl;
+        
+        Segment discoverySegment = syn(generateSeqNum());
+        discoverySegment.srcPort = port;
+        discoverySegment.dstPort = destPort;
+        updateChecksum(&discoverySegment);
+
+        int seekRetries = 0;
+        bool senderFound = false;
+        
+        while (seekRetries < MAX_RETRIES && !senderFound) {
+            if (sendto(socket, &discoverySegment, sizeof(Segment), 0,
+                    (struct sockaddr*)&destAddr, sizeof(destAddr)) < 0) {
+                throw std::runtime_error("Failed to send broadcast discovery");
+            }
+            std::cout << "[i] Broadcasting discovery packet (attempt " << seekRetries + 1 << ")" << std::endl;
+
+            setSocketTimeout(socket, 2);
+
+            struct sockaddr_in senderAddr;
+            socklen_t senderLen = sizeof(senderAddr);
+            Segment responseSegment;
+            
+            ssize_t received = recvfrom(socket, &responseSegment, sizeof(Segment), 0,
+                                    (struct sockaddr*)&senderAddr, &senderLen);
+
+            if (received > 0 && responseSegment.flags.SYN && responseSegment.flags.ACK) {
+                // Found active sender!
+                char senderIP[INET_ADDRSTRLEN];
+                inet_ntop(AF_INET, &(senderAddr.sin_addr), senderIP, INET_ADDRSTRLEN);
+                std::cout << "[+] Found active sender at " << senderIP << ":" 
+                         << ntohs(senderAddr.sin_port) << std::endl;
+
+                destAddr = senderAddr;
+                senderFound = true;
+                destIP = senderIP; 
+                continue; 
+            }
+
+            seekRetries++;
+            if (seekRetries >= MAX_RETRIES) {
+                throw std::runtime_error("No active senders found after maximum retries");
+            }
+            
+            std::cout << "[!] No response, retrying... (" << seekRetries << "/" 
+                     << MAX_RETRIES << ")" << std::endl;
+            sleep(1);
+        }
+    } else {
+        if (inet_pton(AF_INET, destIP.c_str(), &destAddr.sin_addr) <= 0) {
+            throw std::runtime_error("Invalid destination address");
+        }
     }
 
     bool handshakeComplete = false;
@@ -179,7 +240,7 @@ void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t
                 throw std::runtime_error("Failed to receive SYN-ACK");
             }
 
-          if (!synAckSegment.flags.SYN || !synAckSegment.flags.ACK || !isValidChecksum(&synAckSegment)) {
+            if (!synAckSegment.flags.SYN || !synAckSegment.flags.ACK || !isValidChecksum(&synAckSegment)) {
                 throw std::runtime_error("Invalid SYN-ACK segment");
             }
 
