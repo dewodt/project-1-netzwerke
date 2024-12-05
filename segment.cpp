@@ -85,4 +85,6 @@ void generateSegment(Segment* seg, char* buf, size_t size, int seqNum, int srcPo
         seg->srcPort = srcPort;
         seg->dstPort = dstPort;
         memcpy(seg->payload, buf, size);
+
+        updateChecksum(seg);
 }

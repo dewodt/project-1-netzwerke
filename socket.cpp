@@ -224,7 +224,10 @@ void TCPSocket::init_client(string destIP, int32_t destPort, void* dataStream, u
         try {
             // Send SYN
             status = SYN_SENT;
+            // Segment discoverySegment = syn(seqNum);
+            
             uint32_t clientSeq = generateSeqNum();
+            this->segmentHandler->setCurrentSeqnum(clientSeq + 1);
             Segment synSegment = syn(clientSeq);
             synSegment.srcPort = port;
             synSegment.dstPort = destPort;
@@ -289,7 +292,7 @@ void TCPSocket::init_client(string destIP, int32_t destPort, void* dataStream, u
     }
 }
 
-void TCPSocket::sendTemp(struct sockaddr_in clientAddr, int32_t port, void *dataStream, uint32_t dataSize)
+void TCPSocket::send(struct sockaddr_in clientAddr, int32_t port, void *dataStream, uint32_t dataSize)
 {
     if (status != ESTABLISHED)
     {
@@ -300,23 +303,23 @@ void TCPSocket::sendTemp(struct sockaddr_in clientAddr, int32_t port, void *data
     segmentHandler->setDataStream((char*) dataStream, dataSize, this->port, port);
 
     // Sliding window variables
-    uint32_t LAR = 0;                                     // Last ACK Received
-    uint32_t LFS = 0;                                     // Last Frame Sent
-    const uint32_t SWS = segmentHandler->getWindowSize(); // Sending Window Size
+    const uint32_t SWS = segmentHandler->getWindowSize();                               // Sending Window Size
+    uint32_t LAR = this->segmentHandler->currentSeqNum;                                 // Last ACK Received
+    uint32_t LFS = this->segmentHandler->currentSeqNum + (SWS - 1) * 1460;              // Last Frame Sent
+    uint32_t initial_seq_num = LAR;
 
     // Timer for retransmission
     struct timeval timeout;
     timeout.tv_sec = 1; // 1 second timeout
     timeout.tv_usec = 0;
 
-    fd_set readfds;
-    vector<chrono::steady_clock::time_point> timers(SWS);
-    vector<bool> acked(SWS, false);
+    map<uint32_t, bool> acked;
+    map<uint32_t, chrono::steady_clock::time_point> timers;
 
     while (true)
     {
         // Check if we can send more segments
-        while (LFS - LAR < SWS)
+        while ((LFS - LAR) / 1460 < SWS)
         {
             Segment *nextSegment = segmentHandler->advanceWindow(1);
             if (nextSegment == nullptr)
@@ -327,93 +330,87 @@ void TCPSocket::sendTemp(struct sockaddr_in clientAddr, int32_t port, void *data
                    (sockaddr*) &clientAddr, sizeof(clientAddr));
 
             // Start timer for this segment
-            timers[LFS % SWS] = chrono::steady_clock::now();
-            acked[LFS % SWS] = false;
+            timers[LFS] = chrono::steady_clock::now();
+            acked[LFS] = false;
 
-            cout << "[Established] [Seg " << LFS + 1 << "] " << nextSegment->seqNum << " sent" << endl;
-            LFS++;
+            cout << "[Established] [Seg " << 1 + (LAR - initial_seq_num) / 1460 << "] " << nextSegment->seqNum << " sent" << endl;
+            LFS += 1460;
+            if (LFS - LAR >= SWS) cout << "[Established] All segments sent. Waiting for ACK...\n";
         }
 
-        // Check for ACKs and timeouts
-        FD_ZERO(&readfds);
-        FD_SET(socket, &readfds);
-
-        int ready = select(socket + 1, &readfds, NULL, NULL, &timeout);
-
-        if (ready > 0)
+        while(1)
         {
             // Receive ACK
             Segment ackSegment;
             sockaddr_in src;
             socklen_t srcLen = sizeof(src);
 
-            recvfrom(socket, &ackSegment, sizeof(Segment), 0,
+            int bytesRead = recvfrom(socket, &ackSegment, sizeof(Segment), 0,
                      (struct sockaddr *)&src, &srcLen);
+            int ackExist = bytesRead  > 0;
+
+            if (!ackExist) break;
 
             if (isValidChecksum(&ackSegment) && ackSegment.flags.ACK)
             {
                 uint32_t ackNum = ackSegment.ackNum;
 
                 // Mark as acknowledged
-                if (ackNum > LAR && ackNum <= LFS)
-                {
-                    cout << "[Recv] ACK " << ackNum << " received" << endl;
-                    LAR = ackNum;
-                    acked[(ackNum - 1) % SWS] = true;
-                }
+                cout << "[Recv] ACK " << ackNum << " received" << endl;
+                LAR = ackNum;
+                acked[(ackNum - 1)] = true;
             }
         }
 
         // Check for timeouts
         auto now = chrono::steady_clock::now();
-        for (uint32_t i = LAR; i < LFS; i++)
+        for (uint32_t i = LAR; i < LFS; i += 1460)
         {
-            if (!acked[i % SWS])
+            if (!acked[i])
             {
-                auto elapsed = chrono::duration_cast<chrono::milliseconds>(now - timers[i % SWS]).count();
+                auto elapsed = chrono::duration_cast<chrono::milliseconds>(now - timers[i]).count();
 
-                if (elapsed > 1000)
+                if (elapsed > 10000)
                 { // 1 second timeout
+
                     // Retransmit
-                    cout << "[Timeout] Retransmitting segment " << i << endl;
-                    Segment *retransSegment = segmentHandler->advanceWindow(i - LAR);
-                    retransSegment->seqNum = i;
-                    updateChecksum(retransSegment);
-
-                    sockaddr_in dest;
-                    dest.sin_family = AF_INET;
-                    dest.sin_port = htons(port);
-                    inet_pton(AF_INET, ip.c_str(), &dest.sin_addr);
+                    cout << "[Timeout] Retransmitting segment " << i + 1 << endl;
+                    Segment* retransSegment = &segmentHandler->segmentBuffer[i];
                     sendto(socket, retransSegment, sizeof(Segment), 0,
-                           (struct sockaddr *)&dest, sizeof(dest));
+                           (struct sockaddr*) &clientAddr, sizeof(clientAddr));
 
-                    timers[i % SWS] = now;
+                    timers[i] = now;
                 }
             }
         }
 
         // Check if all data has been sent and acknowledged
-        if (segmentHandler->advanceWindow(1) == nullptr && LAR == LFS)
+        if (segmentHandler->advanceWindow(69) == nullptr && LAR >= LFS)
         {
             break;
         }
     }
 }
 
-int32_t TCPSocket::recvTemp(void *buffer, uint32_t length)
+int32_t TCPSocket::recv(void* buffer, uint32_t length)
 {
+
     if (status != ESTABLISHED)
     {
         throw runtime_error("Connection not established");
     }
 
     // Sliding window variables
-    uint32_t LFR = 0;                                     // Last Frame Received
-    const uint32_t RWS = segmentHandler->getWindowSize(); // Receive Window Size
-    uint32_t LAF = RWS;                                   // Largest Acceptable Frame
 
-    vector<bool> received(RWS, false);
-    vector<Segment> receivedSegments(RWS);
+    const uint32_t RWS = segmentHandler->getWindowSize();                       // Receive Window Size
+    uint32_t LFR = this->segmentHandler->currentSeqNum;                         // Last Frame Received
+    uint32_t LAF = this->segmentHandler->currentSeqNum + (RWS - 1) * 1460;      // Largest Acceptable Frame
+    u32 mxSqNacked;
+    u32 mxAccFrame;
+    Segment* currentSegment;
+
+    map<uint32_t, int> received;
+    map<uint32_t, Segment> receivedSegments;
     uint32_t bytesReceived = 0;
 
     while (bytesReceived < length)
@@ -424,7 +421,7 @@ int32_t TCPSocket::recvTemp(void *buffer, uint32_t length)
         socklen_t srcLen = sizeof(src);
 
         int recvBytes = recvfrom(socket, &segment, sizeof(Segment), 0,
-                                 (struct sockaddr *)&src, &srcLen);
+                                (struct sockaddr *)&src, &srcLen);
 
         if (recvBytes < 0)
             continue;
@@ -435,119 +432,50 @@ int32_t TCPSocket::recvTemp(void *buffer, uint32_t length)
             continue;
         }
 
+
         uint32_t seqNum = segment.seqNum;
 
-        // Check if segment is within window
-        if (seqNum > LAF || seqNum <= LFR)
+        // Check if segment is outside window
+        if (seqNum > LAF || seqNum < LFR)
         {
             cout << "[Recv] Segment " << seqNum << " outside window" << endl;
-            // Send ACK for last good segment
-            Segment ackSegment = ack(LFR + 1);
-            sendto(socket, &ackSegment, sizeof(Segment), 0,
-                   (struct sockaddr *)&src, srcLen);
             continue;
         }
 
+        
         // Store segment
-        uint32_t index = seqNum % RWS;
-        if (!received[index])
+        if (!received[seqNum])
         {
-            received[index] = true;
-            receivedSegments[index] = segment;
+            received[seqNum] = true;
+            receivedSegments.emplace(seqNum, segment);
             cout << "[Recv] Segment " << seqNum << " accepted" << endl;
         }
 
         // Check for consecutive segments
-        while (received[LFR % RWS])
+        while (received[LFR])
         {
             // Copy data to buffer
-            memcpy((uint8_t *)buffer + bytesReceived,
-                   receivedSegments[LFR % RWS].payload,
+            memcpy((uint8_t*) buffer + bytesReceived,
+                   receivedSegments[LFR].payload,
                    sizeof(segment.payload));
 
+            // received[LFR] = false;
             bytesReceived += sizeof(segment.payload);
-            received[LFR % RWS] = false;
-            LFR++;
-            LAF = LFR + RWS;
 
             // Send cumulative ACK
             Segment ackSegment = ack(LFR + 1);
-            sendto(socket, &ackSegment, sizeof(Segment), 0,
+            int err = sendto(socket, &ackSegment, sizeof(Segment), 0,
                    (struct sockaddr *)&src, srcLen);
+            
+            if (err == -1) cout << "ACK not successfully sent\n";
+            else cout << "ACK successfully sent\n";
+ 
+            LFR += 1460;
+            LAF = LFR + RWS;
         }
     }
 
     return bytesReceived;
-}
-
-int32_t TCPSocket::recv(void *buffer, uint32_t length)
-{
-    if (socket < 0)
-    {
-        throw std::runtime_error("Socket not initialized");
-    }
-
-    struct sockaddr_in senderAddr;
-    socklen_t senderLen = sizeof(senderAddr);
-    int32_t totalReceived = 0;
-    uint32_t expectedSeqNum = 0;
-
-    std::cout << "[i] Ready to receive input from " << ip << ":" << port << std::endl;
-    std::cout << "[~] [Established] Waiting for segments to be sent" << std::endl;
-
-    while (totalReceived < length)
-    {
-        Segment segment;
-        ssize_t received = recvfrom(socket, &segment, sizeof(segment), 0,
-                                    (struct sockaddr *)&senderAddr, &senderLen);
-
-        if (received < 0)
-        {
-            if (errno == EAGAIN || errno == EWOULDBLOCK)
-            {
-                continue;
-            }
-            throw std::runtime_error("Failed to receive data");
-        }
-
-        if (segment.flags.FIN)
-        {
-            std::cout << "[i] [Closing] Received FIN request from "
-                      << inet_ntoa(senderAddr.sin_addr) << ":" << ntohs(senderAddr.sin_port) << std::endl;
-            std::cout << "[i] [Closing] Sending FIN-ACK request to "
-                      << inet_ntoa(senderAddr.sin_addr) << ":" << ntohs(senderAddr.sin_port) << std::endl;
-            break;
-        }
-
-        if (segment.seqNum == expectedSeqNum)
-        {
-            std::cout << "[i] [Established] [Seg " << totalReceived + 1 << "] [S="
-                      << segment.seqNum << "] ACKed" << std::endl;
-
-            size_t payloadSize = std::min(static_cast<size_t>(length - totalReceived),
-                                          static_cast<size_t>(received - sizeof(Segment)));
-
-            std::memcpy(static_cast<char *>(buffer) + totalReceived,
-                        segment.payload,
-                        payloadSize);
-
-            totalReceived += payloadSize;
-            expectedSeqNum++;
-
-            Segment ackSegment;
-            ackSegment.flags.ACK = 1;
-            ackSegment.ackNum = expectedSeqNum;
-
-            if (sendto(socket, &ackSegment, sizeof(ackSegment), 0,
-                       (struct sockaddr *)&senderAddr, senderLen) > 0)
-            {
-                std::cout << "[i] [Established] [Seg " << totalReceived << "] [A="
-                          << ackSegment.ackNum << "] Sent" << std::endl;
-            }
-        }
-    }
-
-    return totalReceived;
 }
 
 void TCPSocket::close()

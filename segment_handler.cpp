@@ -43,5 +43,9 @@ void SegmentHandler::generateSegments(int srcPort, int dstPort)
         char* buf = this->dataStream + (i * 1460);
         generateSegment(&this->segmentBuffer[i], buf, (i != segCount - 1) ? 1460 : lastDataSize, 
                         this->currentSeqNum + (i * 1460), srcPort, dstPort);
+    
+        if (i == segCount - 1) this->segmentBuffer[i].flags.FIN = 1;
+    
     }
+
 }

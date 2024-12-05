@@ -11,7 +11,7 @@ using namespace std;
 
 class SegmentHandler
 {
-private:
+public:
     uint8_t windowSize;
     uint32_t currentSeqNum;
     uint32_t currentAckNum;
@@ -19,11 +19,10 @@ private:
     uint32_t dataSize;
     uint32_t dataIndex;
     int segCount;
-    Segment *segmentBuffer;
 
     void generateSegments(int srcPort, int dstPort);
 
-public:
+    Segment *segmentBuffer;
     SegmentHandler();
     void setDataStream(char* dataStream, uint32_t dataSize, int srcPort, int dstPort);
     uint8_t getWindowSize();

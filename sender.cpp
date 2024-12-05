@@ -66,7 +66,7 @@ void Sender::run()
             int port = ret.second;
 
             if (data == NULL) throw std::runtime_error("[X] Unknown error: data ptr is null.\n");
-            sock->sendTemp(clientAddr, port, this->data, this->dataSize);
+            sock->send(clientAddr, port, this->data, this->dataSize);
         }
     }
     catch (const std::runtime_error &e)

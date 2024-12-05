@@ -61,8 +61,7 @@ public:
 
 
 
-    void send(string ip, int32_t port, void *dataStream, uint32_t dataSize);
-    void sendTemp(struct sockaddr_in clientAddr, int32_t port, void *dataStream, uint32_t dataSize);
+    void send(struct sockaddr_in clientAddr, int32_t port, void *dataStream, uint32_t dataSize);
 
 
     int32_t recv(void *buffer, uint32_t length);

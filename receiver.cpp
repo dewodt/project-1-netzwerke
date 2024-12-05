@@ -18,4 +18,7 @@ void Receiver::run() {
     } catch (const std::runtime_error& e) {
         std::cerr << "[!] Error: " << e.what() << "\n";
     }
+
+    char* buf = (char*) malloc(1e7);
+    cout << this->sock->recv(buf, 1e7) << '\n';
 }
