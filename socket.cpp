@@ -32,7 +32,6 @@ void setSocketTimeout(int sockfd, int seconds)
         throw std::runtime_error("Failed to set socket timeout");
     }
 }
-
 void TCPSocket::listen() {
     if (socket < 0) {
         throw std::runtime_error("Socket creation failed");
@@ -54,53 +53,85 @@ void TCPSocket::listen() {
     status = LISTEN;
     std::cout << "[i] Listening to the broadcast port for clients." << std::endl;
 
-    // Wait for SYN
     struct sockaddr_in clientAddr;
     socklen_t addrLen = sizeof(clientAddr);
-    Segment synSegment;
-    
-    ssize_t received = recvfrom(socket, &synSegment, sizeof(Segment), 0,
-                               (struct sockaddr*)&clientAddr, &addrLen);
-                               
-    if (received < 0 || !synSegment.flags.SYN) {
-        throw std::runtime_error("Failed to receive valid SYN");
+    bool handshakeComplete = false;
+    int handshakeRetries = 0;
+
+    while (!handshakeComplete && handshakeRetries < MAX_RETRIES) {
+        try {
+            // Wait for SYN
+            Segment synSegment;
+            ssize_t received = recvfrom(socket, &synSegment, sizeof(Segment), 0,
+                                    (struct sockaddr*)&clientAddr, &addrLen);
+                                    
+            if (received < 0) {
+                throw std::runtime_error("Failed to receive SYN");
+            }
+
+           if (!synSegment.flags.SYN || !isValidChecksum(&synSegment)) {
+                throw std::runtime_error("Invalid SYN segment");
+            }
+
+            int clientPort = synSegment.srcPort; 
+
+            std::cout << "[i] [Handshake] [S=" << synSegment.seqNum << "] Received SYN request from localhost:" 
+                    << clientPort << std::endl;
+
+            // Generate and send SYN-ACK
+            uint32_t serverSeq = generateSeqNum();
+            Segment synAckSegment = synAck(serverSeq, synSegment.seqNum + 1);
+            synAckSegment.srcPort = port; 
+            synAckSegment.dstPort = clientPort;
+            updateChecksum(&synAckSegment);
+            
+            if (sendto(socket, &synAckSegment, sizeof(Segment), 0,
+                    (struct sockaddr*)&clientAddr, sizeof(clientAddr)) < 0) {
+                throw std::runtime_error("Failed to send SYN-ACK");
+            }
+
+            std::cout << "[i] [Handshake] [S=" << serverSeq << "] [A=" << synSegment.seqNum + 1 
+                    << "] Sending SYN-ACK request to localhost:" << clientPort << std::endl;
+
+            status = SYN_RECEIVED;
+            
+            // Wait for ACK
+            Segment ackSegment;
+            received = recvfrom(socket, &ackSegment, sizeof(Segment), 0,
+                            (struct sockaddr*)&clientAddr, &addrLen);
+                            
+            if (received < 0) {
+                throw std::runtime_error("Failed to receive ACK");
+            }
+
+         if (!ackSegment.flags.ACK || !isValidChecksum(&ackSegment)) {
+                throw std::runtime_error("Invalid ACK segment");
+            }
+
+            std::cout << "[+] [Handshake] [A=" << ackSegment.ackNum 
+                    << "] Received ACK request from localhost:" << clientPort << std::endl;
+
+            handshakeComplete = true;
+            status = ESTABLISHED;
+            std::cout << "[i] Sending input to localhost:" << clientPort << std::endl;
+
+        } catch (const std::runtime_error& e) {
+            handshakeRetries++;
+            std::cout << "[!] Handshake attempt " << handshakeRetries << " failed: " << e.what() << std::endl;
+            
+            if (handshakeRetries < MAX_RETRIES) {
+                std::cout << "[i] Retrying handshake..." << std::endl;
+                sleep(1);
+            } else {
+                status = LISTEN;
+                throw std::runtime_error("Handshake failed after maximum retries");
+            }
+        }
     }
 
-    int clientPort = synSegment.srcPort; 
-
-    std::cout << "[i] [Handshake] [S=" << synSegment.seqNum << "] Received SYN request from localhost:" 
-              << clientPort << std::endl;
-
-    // Generate and send SYN-ACK
-    uint32_t serverSeq = generateSeqNum();
-    Segment synAckSegment = synAck(serverSeq, synSegment.seqNum + 1);
-    synAckSegment.srcPort = port; 
-    synAckSegment.dstPort = clientPort;
-    
-    if (sendto(socket, &synAckSegment, sizeof(Segment), 0,
-               (struct sockaddr*)&clientAddr, sizeof(clientAddr)) < 0) {
-        throw std::runtime_error("Failed to send SYN-ACK");
+    if(handshakeComplete){
+        // START SEND DATA AFTER HANDSHAKE
     }
-
-    std::cout << "[i] [Handshake] [S=" << serverSeq << "] [A=" << synSegment.seqNum + 1 
-              << "] Sending SYN-ACK request to localhost:" << clientPort << std::endl;
-
-    status = SYN_RECEIVED;
-    
-    // Wait for ACK
-    Segment ackSegment;
-    received = recvfrom(socket, &ackSegment, sizeof(Segment), 0,
-                       (struct sockaddr*)&clientAddr, &addrLen);
-                       
-    if (received < 0 || !ackSegment.flags.ACK) {
-        throw std::runtime_error("Failed to receive valid ACK");
-    }
-
-    std::cout << "[+] [Handshake] [A=" << ackSegment.ackNum 
-              << "] Received ACK request from localhost:" << clientPort << std::endl;
-
-    status = ESTABLISHED;
-    std::cout << "[i] Sending input to localhost:" << clientPort << std::endl;
 }
 
 void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t dataSize) {
@@ -112,155 +143,85 @@ void TCPSocket::send(string destIP, int32_t destPort, void* dataStream, uint32_t
     std::memset(&destAddr, 0, sizeof(destAddr));
     destAddr.sin_family = AF_INET;
     destAddr.sin_port = htons(destPort);
-
-    if (inet_pton(AF_INET, destIP.c_str(), &destAddr.sin_addr) <= 0)
-    {
+    
+    if (inet_pton(AF_INET, destIP.c_str(), &destAddr.sin_addr) <= 0) {
         throw std::runtime_error("Invalid destination address");
     }
 
-    // Send SYN
-    status = SYN_SENT;
-    uint32_t clientSeq = generateSeqNum();
-    Segment synSegment = syn(clientSeq);
-    synSegment.srcPort = port;
-    synSegment.dstPort = destPort; 
-    
-    std::cout << "[i] [Handshake] [S=" << clientSeq << "] Sending SYN request to " 
-              << destIP << ":" << destPort << std::endl;
+    bool handshakeComplete = false;
+    int handshakeRetries = 0;
 
-    if (sendto(socket, &synSegment, sizeof(Segment), 0,
-               (struct sockaddr*)&destAddr, sizeof(destAddr)) < 0) {
-        throw std::runtime_error("Failed to send SYN");
-    }
-
-    // Wait for SYN-ACK
-    Segment synAckSegment;
-    socklen_t addrLen = sizeof(destAddr);
-    ssize_t received = recvfrom(socket, &synAckSegment, sizeof(Segment), 0,
-                               (struct sockaddr*)&destAddr, &addrLen);
-                               
-    if (received < 0 || !synAckSegment.flags.SYN || !synAckSegment.flags.ACK) {
-        throw std::runtime_error("Failed to receive valid SYN-ACK");
-    }
-
-    std::cout << "[+] [Handshake] [S=" << synAckSegment.seqNum << "] [A=" 
-              << synAckSegment.ackNum << "] Received SYN-ACK request from " 
-              << destIP << ":" << destPort << std::endl;
-
-    // Send ACK
-    Segment ackSegment = ack(synAckSegment.seqNum + 1);
-    ackSegment.srcPort = port; 
-    ackSegment.dstPort = destPort; 
-    
-    if (sendto(socket, &ackSegment, sizeof(Segment), 0,
-               (struct sockaddr*)&destAddr, sizeof(destAddr)) < 0) {
-        throw std::runtime_error("Failed to send ACK");
-    }
-
-    std::cout << "[i] [Handshake] [A=" << ackSegment.ackNum 
-              << "] Sending ACK request to " << destIP << ":" << destPort << std::endl;
-
-    status = ESTABLISHED;
-    std::cout << "[i] Ready to receive input from " << destIP << ":" << destPort << std::endl;
-    
-    // WAIT FOR DATA
-    // recv
-
-
-    // if (handshakeComplete) {
-    //     if (!segmentHandler) {
-    //         segmentHandler = new SegmentHandler();
-    //     }
-    //      // TODO: Implement file transfer
-    //     segmentHandler->setDataStream(static_cast<uint8_t*>(dataStream), dataSize);
-
-    //     uint8_t windowSize = segmentHandler->getWindowSize();
-    //     Segment* segments = segmentHandler->advanceWindow(windowSize);
-    //     int segmentCount = 1;
-
-    //     while (segments != nullptr) {
-    //         for (uint8_t i = 0; i < windowSize; i++) {
-    //             int sendRetries = 0;
-    //             bool segmentAcked = false;
-
-    //             while (sendRetries < MAX_RETRIES && !segmentAcked) {
-    //                 try {
-    //                     updateChecksum(&segments[i]);
-                        
-    //                     if (sendto(socket, &segments[i], sizeof(Segment), 0,
-    //                               (struct sockaddr*)&destAddr, sizeof(destAddr)) < 0) {
-    //                         throw std::runtime_error("Failed to send segment");
-    //                     }
-                        
-    //                     std::cout << "[i] [Established] [Seg " << segmentCount << "] [S="
-    //                               << segments[i].seqNum << "] Sent (Attempt " << sendRetries + 1 << ")" << std::endl;
-
-    //                     Segment ackSegment;
-    //                     socklen_t addrLen = sizeof(destAddr);
-    //                     ssize_t received = recvfrom(socket, &ackSegment, sizeof(Segment), 0,
-    //                                               (struct sockaddr*)&destAddr, &addrLen);
-                        
-    //                     if (received < 0) {
-    //                         if (errno == EAGAIN || errno == EWOULDBLOCK) {
-    //                             // TODO: Go back N timeout handler
-    //                             throw std::runtime_error("Timeout waiting for ACK");
-    //                         }
-    //                         throw std::runtime_error("Failed to receive ACK");
-    //                     }
-
-    //                     if (ackSegment.flags.ACK) {
-    //                         segmentAcked = true;
-    //                         std::cout << "[i] [Established] [Seg " << segmentCount << "] [A="
-    //                                   << ackSegment.ackNum << "] ACKed" << std::endl;
-    //                     }
-    //                 }
-    //                 catch (const std::runtime_error& e) {
-    //                     std::cout << "[!] Segment " << segmentCount << " attempt " << sendRetries + 1 
-    //                               << " failed: " << e.what() << std::endl;
-    //                     sendRetries++;
-                        
-    //                     if (sendRetries == MAX_RETRIES) {
-    //                         throw std::runtime_error("Failed to send segment after maximum retries");
-    //                     }
-                        
-    //                     sleep(1);
-    //                 }
-    //             }
-    //             segmentCount++;
-    //         }
-
-    //         segments = segmentHandler->advanceWindow(windowSize);
-    //     }
-
-    //     try {
-    //         Segment finSegment = fin();
-    //         std::cout << "[i] [Closing] Sending FIN request to " << destIP << ":" << destPort << std::endl;
+    while (!handshakeComplete && handshakeRetries < MAX_RETRIES) {
+        try {
+            // Send SYN
+            status = SYN_SENT;
+            uint32_t clientSeq = generateSeqNum();
+            Segment synSegment = syn(clientSeq);
+            synSegment.srcPort = port;
+            synSegment.dstPort = destPort;
+            updateChecksum(&synSegment);
             
-    //         if (sendto(socket, &finSegment, sizeof(Segment), 0,
-    //                   (struct sockaddr*)&destAddr, sizeof(destAddr)) < 0) {
-    //             throw std::runtime_error("Failed to send FIN");
-    //         }
+            if (sendto(socket, &synSegment, sizeof(Segment), 0,
+                    (struct sockaddr*)&destAddr, sizeof(destAddr)) < 0) {
+                throw std::runtime_error("Failed to send SYN");
+            }
 
-    //         status = FIN_WAIT_1;
+            std::cout << "[i] [Handshake] [S=" << clientSeq << "] Sending SYN request to " 
+                    << destIP << ":" << destPort << std::endl;
+
+            // Wait for SYN-ACK
+            Segment synAckSegment;
+            socklen_t addrLen = sizeof(destAddr);
+            ssize_t received = recvfrom(socket, &synAckSegment, sizeof(Segment), 0,
+                                    (struct sockaddr*)&destAddr, &addrLen);
+                                    
+            if (received < 0) {
+                throw std::runtime_error("Failed to receive SYN-ACK");
+            }
+
+          if (!synAckSegment.flags.SYN || !synAckSegment.flags.ACK || !isValidChecksum(&synAckSegment)) {
+                throw std::runtime_error("Invalid SYN-ACK segment");
+            }
+
+            std::cout << "[+] [Handshake] [S=" << synAckSegment.seqNum << "] [A=" 
+                    << synAckSegment.ackNum << "] Received SYN-ACK request from " 
+                    << destIP << ":" << destPort << std::endl;
+
+            // Send ACK
+            Segment ackSegment = ack(synAckSegment.seqNum + 1);
+            ackSegment.srcPort = port;
+            ackSegment.dstPort = destPort;
+            updateChecksum(&ackSegment);
             
-    //         Segment finAckSegment;
-    //         socklen_t addrLen = sizeof(destAddr);
-    //         if (recvfrom(socket, &finAckSegment, sizeof(finAckSegment), 0,
-    //                      (struct sockaddr*)&destAddr, &addrLen) > 0) {
-    //             if (finAckSegment.flags.FIN && finAckSegment.flags.ACK) {
-    //                 status = FIN_WAIT_2;
-    //                 std::cout << "[+] [Closing] Received FIN-ACK request from "
-    //                           << destIP << ":" << destPort << std::endl;
-    //             }
-    //         }
-    //     }
-    //     catch (const std::runtime_error& e) {
-    //         std::cout << "[!] Connection termination failed: " << e.what() << std::endl;
-    //     }
+            if (sendto(socket, &ackSegment, sizeof(Segment), 0,
+                    (struct sockaddr*)&destAddr, sizeof(destAddr)) < 0) {
+                throw std::runtime_error("Failed to send ACK");
+            }
 
-    //     std::cout << "[i] Connection closed successfully" << std::endl;
-    // }
+            std::cout << "[i] [Handshake] [A=" << ackSegment.ackNum 
+                    << "] Sending ACK request to " << destIP << ":" << destPort << std::endl;
 
+            handshakeComplete = true;
+            status = ESTABLISHED;
+            std::cout << "[i] Ready to receive input from " << destIP << ":" << destPort << std::endl;
+
+        } catch (const std::runtime_error& e) {
+            handshakeRetries++;
+            std::cout << "[!] Handshake attempt " << handshakeRetries << " failed: " << e.what() << std::endl;
+            
+            if (handshakeRetries < MAX_RETRIES) {
+                std::cout << "[i] Retrying handshake..." << std::endl;
+                sleep(1);
+            } else {
+                status = LISTEN;
+                throw std::runtime_error("Handshake failed after maximum retries");
+            }
+        }
+    }
+
+    if(handshakeComplete){
+        // START RECEIVE DATA AFTER HANDSHAKE
+    }
 }
 
 void TCPSocket::sendTemp(string ip, int32_t port, void *dataStream, uint32_t dataSize)
