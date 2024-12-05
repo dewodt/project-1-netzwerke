@@ -18,7 +18,7 @@ private:
     void *dataStream;
     uint32_t dataSize;
     uint32_t dataIndex;
-    vector<Segment> segmentBuffer;
+    Segment *segmentBuffer;
 
     void generateSegments();
 

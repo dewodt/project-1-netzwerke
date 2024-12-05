@@ -3,22 +3,25 @@
 
 #include <string>
 #include "node.hpp"
+#include "utils/utils.hpp"
 
-enum class SendMode {
-    USER_INPUT,
-    FILE_INPUT
+enum class SendMode
+{
+  USER_INPUT,
+  FILE_INPUT
 };
 
-class Sender : public Node {
+class Sender : public Node
+{
 private:
-    SendMode mode;
-    std::string input_data;
-    std::string file_path;
+  SendMode mode;
+  std::string input_data;
+  void *file_data;
 
 public:
-    Sender(const std::string &host, int port);
-    void run() override;
-    virtual ~Sender() override = default;
+  Sender(const std::string &host, int port);
+  void run() override;
+  virtual ~Sender() override = default;
 };
 
 #endif
