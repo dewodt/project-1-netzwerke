@@ -5,7 +5,7 @@
 Sender::Sender(const std::string &host, int port) : Node(host, port)
 {
     std::cout << "[+] Node is now a sender\n";
-    int mode_choice;
+    string mode_choice;
     do
     {
         std::cout << "[?] Please choose the sending mode\n";
@@ -13,9 +13,9 @@ Sender::Sender(const std::string &host, int port) : Node(host, port)
         std::cout << "[?] 2. File input\n";
         std::cout << "[?] Input: ";
         std::cin >> mode_choice;
-    } while (mode_choice != 1 && mode_choice != 2);
+    } while (mode_choice != "1" && mode_choice != "2");
 
-    if (mode_choice == 1)
+    if (mode_choice == "1")
     {
         string input;
         mode = SendMode::USER_INPUT;

@@ -65,7 +65,7 @@ int main(int argc, const char *argv[])
 
     std::cout << "[i] Node started at " << host << ":" << port << "\n";
 
-    int mode;
+    string mode;
     do
     {
         std::cout << "[?] Please choose the operating mode\n";
@@ -73,10 +73,10 @@ int main(int argc, const char *argv[])
         std::cout << "[?] 2. Receiver\n";
         std::cout << "[?] Input: ";
         std::cin >> mode;
-    } while (mode != 1 && mode != 2);
+    } while (mode != "1" && mode != "2");
 
     std::unique_ptr<Node> node;
-    if (mode == 1)
+    if (mode == "1")
     {
         node = std::make_unique<Sender>(host, port);
     }

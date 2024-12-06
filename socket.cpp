@@ -207,6 +207,7 @@ void TCPSocket::init_client(int32_t destPort) {
             socklen_t addrLen = sizeof(destAddr);
             ssize_t received = recvfrom(socket, &synAckSegment, sizeof(Segment), 0,
                                     (struct sockaddr*)&destAddr, &addrLen);
+            
             auto start = std::chrono::steady_clock::now();
             bool timedOut = false;
 
