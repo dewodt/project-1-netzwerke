@@ -70,9 +70,11 @@ void Sender::run()
 
             
         }
+
+        sock->close_server();
     }
     catch (const std::runtime_error &e)
     {
-        std::cerr << "[!] Error: " << e.what() << "\n";
+        std::cerr << "[X] [Error] " << e.what() << "\n";
     }
 }

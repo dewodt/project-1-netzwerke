@@ -29,5 +29,5 @@ void Receiver::run() {
         printf("Input message received: %s\n", buf + 1);
     } 
 
-    this->sock->close();
+    this->sock->close_client();
 }

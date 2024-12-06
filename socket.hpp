@@ -64,7 +64,8 @@ public:
 
     int32_t recv(void *buffer, uint32_t length, int destPort);
     int32_t recvTemp(void *buffer, uint32_t length);
-    void close();
+    void close_client();
+    void close_server();
 };
 
 #endif

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <iostream>
 
 SegmentHandler::SegmentHandler() {
     windowSize = 7;
@@ -38,7 +39,9 @@ void SegmentHandler::generateSegments(int srcPort, int dstPort)
     int lastDataSize = dataSize % 1460;
     int segCount = (dataSize + 1460 - 1) / 1460;
     this->segCount = segCount;
-    printf("segcount %d\n", segCount);
+
+    cout << "[i] [Established] SEGMENTS TO SEND: " << segCount;
+
     this->segmentBuffer = (Segment*) malloc (sizeof(Segment) * segCount);
     for (int i = 0; i < segCount; ++i) {
 
