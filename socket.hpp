@@ -14,7 +14,7 @@ using namespace std;
 // You can use a different state enum if you'd like
 enum TCPStatusEnum
 {
-    LISTEN = 0,
+    LISTEN = 0, 
     SYN_SENT = 1,
     SYN_RECEIVED = 2,
     ESTABLISHED = 3,
