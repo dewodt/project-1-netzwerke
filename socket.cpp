@@ -16,8 +16,9 @@
 #include <bits/stdc++.h>
 #include <fcntl.h>
 
-const int HANDSHAKE_TIMEOUT_SEC = 6;        // Timeout (seconds)
-const int MAX_RETRIES = 10;                // Maximum number of retries
+const int HANDSHAKE_TIMEOUT_SEC_CLIENT = 2;        // Timeout for client (seconds)
+const int HANDSHAKE_TIMEOUT_SEC_SERVER = 4;        // Timeout for server (seconds)
+const int MAX_RETRIES = 10;                        // Maximum number of retries
 
 TCPSocket::TCPSocket() : port(0), segmentHandler(nullptr), status(LISTEN)
 {
@@ -40,7 +41,7 @@ pair<struct sockaddr_in, int> TCPSocket::listen() {
         throw std::runtime_error("Socket creation failed");
     }
     
-    setSocketTimeout(socket, HANDSHAKE_TIMEOUT_SEC);
+    setSocketTimeout(socket, HANDSHAKE_TIMEOUT_SEC_SERVER);
 
     struct sockaddr_in serverAddr;
     std::memset(&serverAddr, 0, sizeof(serverAddr));
@@ -128,7 +129,7 @@ pair<struct sockaddr_in, int> TCPSocket::listen() {
             std::cout << "[X] [] Handshake attempt " << handshakeRetries << " failed: " << e.what() << std::endl;
             
             if (handshakeRetries < MAX_RETRIES) {
-                std::cout << "[i] [Established] Retrying handshake..." << std::endl;
+                std::cout << "[i] [Handshake] Retrying handshake..." << std::endl;
                 sleep(1);
             } else {
                 status = LISTEN;
@@ -211,7 +212,7 @@ void TCPSocket::init_client(int32_t destPort) {
 
             while (received < 0) {
                 auto now = std::chrono::steady_clock::now();
-                if (std::chrono::duration_cast<std::chrono::seconds>(now - start).count() >= 3) {
+                if (std::chrono::duration_cast<std::chrono::seconds>(now - start).count() >= HANDSHAKE_TIMEOUT_SEC_CLIENT) {
                     timedOut = true;
                     break;
                 }
@@ -268,7 +269,7 @@ void TCPSocket::init_client(int32_t destPort) {
             std::cout << "[X] [ERROR] Handshake attempt " << handshakeRetries << " failed: " << e.what() << std::endl;
             
             if (handshakeRetries < MAX_RETRIES) {
-                std::cout << "[i] [Established] Retrying handshake..." << std::endl;
+                std::cout << "[i] [Handshake] Retrying handshake..." << std::endl;
                 sleep(1);
             } else {
                 status = LISTEN;
@@ -457,7 +458,7 @@ int32_t TCPSocket::recv(void* buffer, uint32_t length, int destPort)
                                 (struct sockaddr *)&src, &srcLen);
 
 
-        if (recvBytes < 0 ||)
+        if (recvBytes < 0)
         {
             if (HAS_STARTED_SENDING_DATA)
             {
@@ -471,7 +472,7 @@ int32_t TCPSocket::recv(void* buffer, uint32_t length, int destPort)
                     goto start_recv;
                 }
 
-                cout << "[~] [Established] Waiting for segments to be sent..." << '(' << wait_count << ')';
+                cout << "[~] [Established] Waiting for segments to be sent..." << '(' << wait_count << "s)\n";
                 sleep(1);
                 continue;
             }
@@ -522,6 +523,12 @@ int32_t TCPSocket::recv(void* buffer, uint32_t length, int destPort)
             cout << "    Current window: " << seg_to_str(LFR) << " <-----> " << seg_to_str(LAF) << endl;
             continue;
         }
+
+        /**
+         * If it gets to this point, it means the connection is beyond established.
+         * This variable should be set to 0 to prevent going back to handshake.
+         */
+        wait_count = 0; 
 
         // Check for consecutive segments
         while (received[LFR])
