@@ -499,7 +499,6 @@ start_recv:
 
         if (recvBytes < 0)
         {
-            if (HAS_STARTED_SENDING_DATA)
             {
                 wait_count++; /* Even further guarding against failed last ACK.*/
                 if (wait_count == MAX_WAIT_UNTIL_RETRY_HANDSHAKE)
@@ -516,18 +515,8 @@ start_recv:
                 sleep(1);
                 continue;
             }
-            else
-            {
-                cout << "[X] [ERROR] Waited too long for segments.\n";
-                cout << "[X] [ERROR] Assuming handshake failed.\n";
-                cout << "[i] [Handshake] Retrying handshake...\n";
-                sleep(1);
-                init_client(destPort);
-                goto start_recv;
-            }
         }
 
-        HAS_STARTED_SENDING_DATA = 1;
         if (!isValidChecksum(&segment))
         {
             cout << "[X] [ERROR] Checksum failed for segment " << seg_to_str(segment.seqNum) << endl;
