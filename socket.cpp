@@ -1,4 +1,4 @@
-#include "socket.hpp"
+#include <bits/stdc++.h>
 #include <sys/types.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -13,8 +13,9 @@
 #include <errno.h>
 #include <string>
 #include <fstream>
-#include <bits/stdc++.h>
 #include <fcntl.h>
+
+#include "socket.hpp"
 
 const int MAX_WAIT_UNTIL_RETRY_HANDSHAKE = 12;     // Timeout for when client is wating segments.
                                                    // If client waits longer than this, it assumes the server went wrong and retries handshake.
@@ -54,7 +55,7 @@ pair<struct sockaddr_in, int> TCPSocket::listen() {
 
     if (bind(socket, (struct sockaddr*)&serverAddr, sizeof(serverAddr)) < 0) {
         ::close(socket);
-        throw std::runtime_error("Failed to bind socket");
+        throw std::runtime_error("Failed to bind socket. Try a different port.");
     }
 
     int clientPort = -1;
@@ -129,14 +130,14 @@ pair<struct sockaddr_in, int> TCPSocket::listen() {
 
         } catch (const std::runtime_error& e) {
             handshakeRetries++;
-            std::cout << "[X] [] Handshake attempt " << handshakeRetries << " failed: " << e.what() << std::endl;
+            std::cout << "[X] [Error] Handshake attempt " << handshakeRetries << " failed: " << e.what() << std::endl;
             
             if (handshakeRetries < MAX_RETRIES) {
                 std::cout << "[i] [Handshake] Retrying handshake..." << std::endl;
                 sleep(1);
             } else {
                 status = LISTEN;
-                throw std::runtime_error("Handshake failed after maximum retries");
+                throw std::runtime_error("[X] Handshake failed after maximum retries");
             }
         }
     }
@@ -145,6 +146,8 @@ pair<struct sockaddr_in, int> TCPSocket::listen() {
         /// Return the connected client port
         assert (clientPort >= 0 and clientPort <= 65535);
         return make_pair(clientAddr, clientPort);
+    } else {
+        throw std::runtime_error("[X] Handshake failed after maximum retries");
     }
 }
 
@@ -325,7 +328,7 @@ void TCPSocket::send(struct sockaddr_in clientAddr, int32_t port, void *dataStre
         // Check if we can send more segments
         while ((LFS - LAR) / 1460 < SWS)
         {
-            Segment *nextSegment = segmentHandler->advanceWindow(1);
+            Segment *nextSegment = segmentHandler->advanceWindow(13522022);
             if (nextSegment == nullptr)
                 break; // No more data to send
 
@@ -402,7 +405,6 @@ void TCPSocket::send(struct sockaddr_in clientAddr, int32_t port, void *dataStre
         }
 
         // Check if all data has been sent and acknowledged
-
         if (ackcnt >= segmentHandler->segCount && LAR >= LFS - 1460)
         {
             cout << "[i] [Closing] All segments have been ACKed.\n";
@@ -430,12 +432,9 @@ int32_t TCPSocket::recv(void* buffer, uint32_t length, int destPort)
     // Sliding window variables
 
     const uint32_t RWS = segmentHandler->getWindowSize();                       // Receive Window Size
-    uint32_t initial_seqnum = this->segmentHandler->currentSeqNum;                         // Last Frame Received
+    uint32_t initial_seqnum = this->segmentHandler->currentSeqNum;                
     uint32_t LFR = this->segmentHandler->currentSeqNum;                         // Last Frame Received
     uint32_t LAF = this->segmentHandler->currentSeqNum + (RWS - 1) * 1460;      // Largest Acceptable Frame
-    u32 mxSqNacked;
-    u32 mxAccFrame;
-    Segment* currentSegment;
     
     auto seg_to_str = [initial_seqnum](unsigned SqNum) {
         unsigned segmentIdx = 1 + (SqNum - initial_seqnum) / 1460;
@@ -588,15 +587,15 @@ void TCPSocket::close_client()
         received = recvfrom(socket, &segment, sizeof(Segment), 0,
                             (struct sockaddr*)&src, &srcLen);
         
-        if (received > 0 && !isValidChecksum(&segment))
+        if (received <= 0) continue;
+
+        if (!isValidChecksum(&segment))
         {
             cout << "[X] [Error] Received segment with faulty checksum. Ignoring.\n";
             continue;
         }
         
-        if (received > 0 && !segment.flags.ACK) {
-    
-
+        if (!segment.flags.ACK) {
             Segment ackSegment = ack(segment.seqNum + 1);
             sendto(socket, &ackSegment, sizeof(Segment), 0,
                 (struct sockaddr *)&src, srcLen);
@@ -604,9 +603,9 @@ void TCPSocket::close_client()
 
             cout << "[+] [Closing] Received non-ACK segment with sequence number " << segment.seqNum << '\n';
             cout << "    ACK has been resent for this segment\n";
-        }
+        } else break;
         
-    } while (received <= 0 || !segment.flags.ACK);
+    }while(true);
 
     if (timedOut) {
         cout << "[-] [Closing] Waited too long for final ACK.\n";
@@ -632,17 +631,16 @@ void TCPSocket::close_client()
     cout << "[i] [Closing] Connection closed successfully.\n";
 }
 
-void TCPSocket::close_server()
+void TCPSocket::close_server(sockaddr_in clientAddr)
 {
-    sockaddr src;
-    socklen_t srcLen;
-    /**
-     * Sind final ACK three times because why not
-     */
+    socklen_t srcLen = sizeof(clientAddr);
     Segment ackSeg = ack(this->segmentHandler->currentSeqNum);
-    sendto(socket, &ackSeg, sizeof(Segment), 0, &src, srcLen);
-    cout << "[i] [Closing] All segments have been ACKed. Final ACK sent to client.\n";
-    cout << "[i] [Closing] Closing connection.\n";
+    if  (
+      sendto(socket, &ackSeg, sizeof(Segment), 0, (struct sockaddr*) &clientAddr, srcLen) 
+    < 0 ) cout << "[X] [Error] Final ACK unsent.\n";
+    else cout << "[i] [Closing] Final ACK sent to client.\n";
+
+    cout << "[i] [Closing] Closing sockets.\n";
     if (socket >= 0)
     {
         ::close(socket);

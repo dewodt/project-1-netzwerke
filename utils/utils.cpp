@@ -50,7 +50,7 @@ void binaryToFile(const std::string &outputDir, void *binaryData, size_t dataSiz
     std::ofstream file(outputPath, std::ios::binary);
 
     file.write(fileContent, dataSize - 2 - extensionSize);
-    std::cout << "File created successfully: " << outputPath << "\n";
+    std::cout << "\n\033[1mFile received and created successfully: \033[0m" << outputPath << "\n";
 }
 
 bool isFile(void *data)

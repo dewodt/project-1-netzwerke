@@ -40,7 +40,7 @@ void SegmentHandler::generateSegments(int srcPort, int dstPort)
     int segCount = (dataSize + 1460 - 1) / 1460;
     this->segCount = segCount;
 
-    cout << "[i] [Established] SEGMENTS TO SEND: " << segCount;
+    cout << "[i] [Established] SEGMENTS TO SEND: " << segCount << '\n';
 
     this->segmentBuffer = (Segment*) malloc (sizeof(Segment) * segCount);
     for (int i = 0; i < segCount; ++i) {

@@ -40,9 +40,7 @@ private:
      * Socket descriptor
      */
     int32_t socket;
-
     SegmentHandler *segmentHandler;
-
     TCPStatusEnum status;
 
 public:
@@ -58,14 +56,11 @@ public:
      */
     pair<struct sockaddr_in, int> listen();
     void init_client(int32_t destPort);
-
-
     void send(struct sockaddr_in clientAddr, int32_t port, void *dataStream, uint32_t dataSize);
-
     int32_t recv(void *buffer, uint32_t length, int destPort);
     int32_t recvTemp(void *buffer, uint32_t length);
     void close_client();
-    void close_server();
+    void close_server(sockaddr_in clientAddr);
 };
 
 #endif

@@ -13,7 +13,7 @@ Sender::Sender(const std::string &host, int port) : Node(host, port)
         std::cout << "[?] 2. File input\n";
         std::cout << "[?] Input: ";
         std::cin >> mode_choice;
-    } while (mode_choice != "1" && mode_choice != "2");
+    } while ((mode_choice != "1" && mode_choice != "2") and printf("\n\033[1mBro, please input either 1 or 2.\n\033[0m"));
 
     if (mode_choice == "1")
     {
@@ -66,12 +66,12 @@ void Sender::run()
             int port = ret.second;
 
             if (data == NULL) throw std::runtime_error("[X] Unknown error: data ptr is null.\n");
-            sock->send(clientAddr, port, this->data, this->dataSize);
 
+            sock->send(clientAddr, port, this->data, this->dataSize);
+            sock->close_server(clientAddr);
             
         }
 
-        sock->close_server();
     }
     catch (const std::runtime_error &e)
     {

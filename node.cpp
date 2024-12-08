@@ -16,10 +16,8 @@ int main(int argc, const char *argv[])
 {
     std::string host;
     int port;
-    if (argc == 1) {
-      cin >> host >> port;
-    }
-    else if (argc < 2)
+
+    if (argc < 2)
     {
         std::cerr << "Usage: " << argv[0] << " <port> or " << argv[0] << " <host> <port>\n";
         return 1;
@@ -73,7 +71,8 @@ int main(int argc, const char *argv[])
         std::cout << "[?] 2. Receiver\n";
         std::cout << "[?] Input: ";
         std::cin >> mode;
-    } while (mode != "1" && mode != "2");
+
+    } while ((mode != "1" && mode != "2") and printf("\n\033[1mBro, please input either 1 or 2.\n\033[0m"));
 
     std::unique_ptr<Node> node;
     if (mode == "1")
